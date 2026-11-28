@@ -11,6 +11,7 @@
 	<PropertyGroup Label="Common properties">
 		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
 		<UnifiedVersion>2.0.1</UnifiedVersion>
+		<UnifiedJsonVersion>3.0.0</UnifiedJsonVersion>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
 		<PackageLicenseFile>LICENSE</PackageLicenseFile>
 	</PropertyGroup>

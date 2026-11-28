@@ -1,11 +1,8 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Runtime.Serialization;
 using System.Text;
 using System.Text.Json;
-using Newtonsoft.Json;
-using Unified.Json;
 using Xunit;
 
 namespace Unified.Tests
@@ -18,37 +15,6 @@ namespace Unified.Tests
 
     public class SerializeTests
     {
-        [Fact]
-        public void NewtonsoftDefaultTest()
-        {
-            var contract = new TestContract { Id = UnifiedId.Empty };
-            var json = JsonConvert.SerializeObject(contract);
-            Assert.Equal("{\"Id\":{\"hash\":0}}", json);
-
-            var deserialized = JsonConvert.DeserializeObject<TestContract>(json);
-            Assert.Equal(contract.Id, deserialized.Id);
-        }
-
-#pragma warning disable CS0618 // Intentionally exercising the legacy Newtonsoft.Json converter.
-        [Fact]
-        public void NewtonsoftConvertorTest()
-        {
-            var contract = new TestContract { Id = UnifiedId.Empty };
-            var settings = new JsonSerializerSettings
-            { 
-                Converters = new List<JsonConverter> 
-                { 
-                    new UnifiedIdConverter() 
-                }
-            };
-            var json = JsonConvert.SerializeObject(contract, settings);
-            Assert.Equal("{\"Id\":\"0000000000000\"}", json);
-
-            var deserialized = JsonConvert.DeserializeObject<TestContract>(json, settings);
-            Assert.Equal(contract.Id, deserialized?.Id);
-        }
-#pragma warning restore CS0618
-
         [Fact]
         public void DataContractTest()
         {

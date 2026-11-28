@@ -2,22 +2,18 @@
 
   <PropertyGroup>
     <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
-    <Description>Unified.Json provides System.Text.Json (recommended) and Newtonsoft.Json (obsolete) converters for UnifiedId.</Description>
+    <Description>Unified.Json is the System.Text.Json converter for UnifiedId.</Description>
     <PackageProjectUrl>https://github.com/SergiySeletsky/Unified</PackageProjectUrl>
     <RepositoryUrl>https://github.com/SergiySeletsky/Unified</RepositoryUrl>
-    <PackageTags>unified, scalable, unique, id, generator, distributed, partitioning, sharding, json, system.text.json, newtonsoft</PackageTags>
-    <PackageReleaseNotes>2.0.1: Sonar quality fixes; no wire-format changes.</PackageReleaseNotes>
+    <PackageTags>unified, scalable, unique, id, generator, distributed, partitioning, sharding, json, system.text.json</PackageTags>
+    <PackageReleaseNotes>3.0.0: System.Text.Json only; removed the obsolete Newtonsoft.Json converter. The package is AOT-compatible.</PackageReleaseNotes>
     <SignAssembly>false</SignAssembly>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageIcon>icon.png</PackageIcon>
-    <AssemblyVersion>$(UnifiedVersion)</AssemblyVersion>
-    <FileVersion>$(UnifiedVersion)</FileVersion>
-    <Version>$(UnifiedVersion)</Version>
+    <AssemblyVersion>$(UnifiedJsonVersion)</AssemblyVersion>
+    <FileVersion>$(UnifiedJsonVersion)</FileVersion>
+    <Version>$(UnifiedJsonVersion)</Version>
   </PropertyGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-  </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
     <PackageReference Include="System.Text.Json" Version="10.0.0" />
@@ -27,10 +23,10 @@
     <ProjectReference Include="..\Unified\Unified.csproj" />
   </ItemGroup>
 
-  <!-- The System.Text.Json converter is AOT-safe; the obsolete Newtonsoft.Json
-       converter is not, so the package as a whole is not marked AOT-compatible. -->
+  <!-- The converter is reflection-free; keep the AOT/trim analyzers enabled on modern targets.
+       Warnings are errors via Directory.Build.props. -->
   <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
-    <IsAotCompatible>false</IsAotCompatible>
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
 </Project>
