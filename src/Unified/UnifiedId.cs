@@ -1,7 +1,11 @@
 ﻿using System;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Text;
+#if NET8_0_OR_GREATER
+using System.Buffers;
+#endif
 
 namespace Unified
 {
@@ -69,8 +73,7 @@ namespace Unified
         /// <param name="hash">Hash.</param>
         public UnifiedId(long hash)
         {
-            var bytes = BitConverter.GetBytes(hash);
-            this.hash = BitConverter.ToUInt64(bytes, 0);
+            this.hash = unchecked((ulong)hash);
         }
 
         /// <summary>
@@ -111,22 +114,10 @@ namespace Unified
         public static implicit operator long(UnifiedId id) => id.ToInt64();
 
         /// <summary>
-        /// Explicit convert from long.
+        /// Implicit convert from long.
         /// </summary>
         /// <param name="hash">long hash.</param>
         public static implicit operator UnifiedId(long hash) => new UnifiedId(hash);
-
-        /// <summary>
-        /// Implicit convert to string.
-        /// </summary>
-        /// <param name="id">UnifiedId.</param>
-        public static implicit operator string(UnifiedId id) => id.ToString();
-
-        /// <summary>
-        /// Explicit convert from string.
-        /// </summary>
-        /// <param name="hex">ulong hash.</param>
-        public static implicit operator UnifiedId(string hex) => Parse(hex);
 
         /// <summary>
         /// Equality operator.
@@ -148,50 +139,6 @@ namespace Unified
         public static bool operator !=(UnifiedId a, UnifiedId b)
         {
             return a.hash != b.hash;
-        }
-
-        /// <summary>
-        /// Equality operator.
-        /// </summary>
-        /// <param name="a">Left UnifiedId.</param>
-        /// <param name="b">Right HEX32 string.</param>
-        /// <returns>Result of equality boolean.</returns>
-        public static bool operator ==(UnifiedId a, string b)
-        {
-            return a.Equals(b);
-        }
-
-        /// <summary>
-        /// Not equality operator.
-        /// </summary>
-        /// <param name="a">Left UnifiedId.</param>
-        /// <param name="b">Right HEX32 string.</param>
-        /// <returns>Result of equality boolean.</returns>
-        public static bool operator !=(UnifiedId a, string b)
-        {
-            return !a.Equals(b);
-        }
-
-        /// <summary>
-        /// Equality operator.
-        /// </summary>
-        /// <param name="a">Left HEX32 string.</param>
-        /// <param name="b">Right UnifiedId.</param>
-        /// <returns>Result of equality boolean.</returns>
-        public static bool operator ==(string a, UnifiedId b)
-        {
-            return b.Equals(a);
-        }
-
-        /// <summary>
-        /// Not equality operator.
-        /// </summary>
-        /// <param name="a">Left HEX32 string.</param>
-        /// <param name="b">Right UnifiedId.</param>
-        /// <returns>Result of equality boolean.</returns>
-        public static bool operator !=(string a, UnifiedId b)
-        {
-            return !b.Equals(a);
         }
 
         /// <summary>
@@ -256,20 +203,35 @@ namespace Unified
         /// <summary>
         /// Get fixed-string virtual partition for UnifiedId. Slower but provide partition count configuration. 
         /// </summary>
-        /// <param name="count">Partition count. Default range 0000-9999.</param>
+        /// <param name="count">Partition count. Default range 0000-9998.</param>
         /// <returns>Fixed-string virtual partition.</returns>
         public string PartitionNumberAsString(uint count = 9999)
         {
             var partition = PartitionNumber(count);
             var digits = Convert.ToInt32(Math.Floor(Math.Log10(count)) + 1);
-            return $"{partition}".PadLeft(digits, '0');
+#if NET8_0_OR_GREATER
+            Span<char> buffer = stackalloc char[20];
+            partition.TryFormat(buffer, out var written, default, CultureInfo.InvariantCulture);
+
+            if (written >= digits)
+            {
+                return new string(buffer[..written]);
+            }
+
+            Span<char> padded = stackalloc char[digits];
+            padded[..(digits - written)].Fill('0');
+            buffer[..written].CopyTo(padded[(digits - written)..]);
+            return new string(padded);
+#else
+            return partition.ToString(CultureInfo.InvariantCulture).PadLeft(digits, '0');
+#endif
         }
 
         /// <summary>
         /// Get numbered virtual partition for UnifiedId. Provide partition count configuration. 
         /// </summary>
         /// <param name="count">Partition count.</param>
-        /// <returns>Numeric virtual partition. Default range 0-32768.</returns>
+        /// <returns>Numeric virtual partition in the range 0..count-1. Default range 0-32767.</returns>
         public ulong PartitionNumber(uint count = 32768)
         {
             if (count == 0 || count > ushort.MaxValue)
@@ -277,7 +239,12 @@ namespace Unified
                 throw new ArgumentOutOfRangeException($"Argument {nameof(count)} is out of range, allowed value from 1 to {ushort.MaxValue}.");
             }
 
-            return hash / (ulong.MaxValue / count);
+            if (count == 1)
+            {
+                return 0;
+            }
+
+            return hash / ((ulong.MaxValue / count) + 1);
         }
 
         /// <summary>
@@ -287,35 +254,17 @@ namespace Unified
         /// <returns>UnifiedId.</returns>
         public static UnifiedId Parse(string hex)
         {
-            if (string.IsNullOrWhiteSpace(hex) || hex == Empty)
+            if (hex is null)
             {
-                return Empty;
+                throw new ArgumentNullException(nameof(hex));
             }
 
-            hex = hex.ToUpperInvariant();
-
-            if (hex.Length != Length)
+            if (TryParse(hex, out var id))
             {
-                throw new FormatException($"Argument '{nameof(hex)}'({hex}) should have length of {Length} symbols, actual length is {hex.Length} symbols.");
+                return id;
             }
 
-            var firstIndex = Array.LastIndexOf(Symbols, hex[0]);
-            if (firstIndex < 0 || firstIndex >= 16)
-            {
-                throw new FormatException($"Argument '{nameof(hex)}'({hex}) should contain only allowed capital symbols from '0' to 'F' for first symbol.");
-            }
-
-            foreach (var symbol in hex)
-            {
-                if(Array.LastIndexOf(Symbols, symbol) == -1)
-                {
-                    throw new FormatException($"Argument '{nameof(hex)}'({hex}) should contain only allowed capital symbols from '0' to 'V'.");
-                }
-            }
-
-            var decodedHash = Decode(hex);
-
-            return new UnifiedId(decodedHash);
+            throw new FormatException($"Argument '{nameof(hex)}'({hex}) should be 13 HEX32 symbols from '0' to 'V' with the first symbol from '0' to 'F'.");
         }
 
         /// <summary>
@@ -324,42 +273,28 @@ namespace Unified
         /// <param name="hex">HEX.</param>
         /// <param name="id">UnifiedId.</param>
         /// <returns>UnifiedId.</returns>
-        public static bool TryParse(string hex, out UnifiedId id)
+        public static bool TryParse(string? hex, out UnifiedId id)
         {
-            if (string.IsNullOrWhiteSpace(hex) || hex == Empty)
+            if (hex is null || hex.Length != Length)
             {
                 id = Empty;
                 return false;
             }
 
-            hex = hex.ToUpperInvariant();
-
-            if (hex.Length != Length)
+            ulong decoded = 0;
+            for (byte grade = 0; grade < Length; grade++)
             {
-                id = Empty;
-                return false;
-            }
-
-            var firstIndex = Array.LastIndexOf(Symbols, hex[0]);
-            if (firstIndex < 0 || firstIndex >= 16)
-            {
-                id = Empty;
-                return false;
-            }
-
-            foreach (var symbol in hex)
-            {
-               if (Array.LastIndexOf(Symbols, symbol) == -1)
-               {
+                var index = SymbolIndex(hex[grade]);
+                if (index < 0 || (grade == 0 && index >= 16))
+                {
                     id = Empty;
                     return false;
                 }
+
+                decoded += (ulong)index << (X32Shift * (Length - grade - 1));
             }
 
-            var decodedHash = Decode(hex);
-
-            id = new UnifiedId(decodedHash);
-
+            id = new UnifiedId(decoded);
             return true;
         }
 
@@ -403,8 +338,13 @@ namespace Unified
             {
                 throw new ArgumentOutOfRangeException(nameof(id), $"Argument {nameof(id)} should not be empty.");
             }
-
+#if NET8_0_OR_GREATER
+            Span<byte> bytes = stackalloc byte[16];
+            _ = id.TryWriteBytes(bytes);
+            return new UnifiedId(NewHash(bytes));
+#else
             return FromBytes(id.ToByteArray());
+#endif
         }
 
         /// <summary>
@@ -418,8 +358,7 @@ namespace Unified
                 throw new ArgumentOutOfRangeException(nameof(number), $"Argument {nameof(number)} should not be 0.");
             }
 
-            var bytes = BitConverter.GetBytes(number);
-            return FromBytes(bytes);
+            return new UnifiedId(NewHash(number));
         }
 
         /// <summary>
@@ -433,8 +372,7 @@ namespace Unified
                 throw new ArgumentOutOfRangeException(nameof(number), $"Argument {nameof(number)} should not be 0.");
             }
 
-            var bytes = BitConverter.GetBytes(number);
-            return FromBytes(bytes);
+            return new UnifiedId(NewHash(unchecked((ulong)number)));
         }
 
         /// <summary>
@@ -446,11 +384,31 @@ namespace Unified
         {
             if (string.IsNullOrWhiteSpace(text))
             {
-                throw new ArgumentNullException(nameof(text));
+                throw new ArgumentException($"Argument {nameof(text)} should not be empty or whitespace.", nameof(text));
+            }
+#if NET8_0_OR_GREATER
+            var maxBytes = Encoding.UTF8.GetMaxByteCount(text.Length);
+            if (maxBytes <= 256)
+            {
+                Span<byte> buffer = stackalloc byte[256];
+                var written = Encoding.UTF8.GetBytes(text, buffer);
+                return new UnifiedId(NewHash(buffer[..written]));
             }
 
+            var rented = ArrayPool<byte>.Shared.Rent(maxBytes);
+            try
+            {
+                var written = Encoding.UTF8.GetBytes(text, rented);
+                return new UnifiedId(NewHash(rented.AsSpan(0, written)));
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+#else
             var bytes = Encoding.UTF8.GetBytes(text);
             return FromBytes(bytes);
+#endif
         }
 
         /// <summary>
@@ -460,7 +418,12 @@ namespace Unified
         /// <param name="context">StreamingContext.</param>
         public void GetObjectData(SerializationInfo info, StreamingContext context)
         {
-            info?.AddValue(nameof(hash), hash, typeof(ulong));
+            if (info is null)
+            {
+                throw new ArgumentNullException(nameof(info));
+            }
+
+            info.AddValue(nameof(hash), hash, typeof(ulong));
         }
 
         /// <inheritdoc/>
@@ -484,8 +447,7 @@ namespace Unified
         /// <returns>Long hash.</returns>
         public long ToInt64()
         {
-            var bytes = BitConverter.GetBytes(hash);
-            return BitConverter.ToInt64(bytes, 0);
+            return unchecked((long)hash);
         }
 
         /// <inheritdoc/>
@@ -520,7 +482,23 @@ namespace Unified
         /// <inheritdoc/>
         public bool Equals(string? other)
         {
-            return NewHex(hash).Equals(other, StringComparison.InvariantCulture);
+            if (other is null || other.Length != Length)
+            {
+                return false;
+            }
+
+            for (byte grade = 0; grade < Length; grade++)
+            {
+                var slice = hash >> (X32Shift * (Length - grade - 1));
+                var expected = (int)(slice & 31);
+
+                if (SymbolIndex(other[grade]) != expected)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <inheritdoc/>
@@ -538,14 +516,14 @@ namespace Unified
         /// <inheritdoc/>
         public int CompareTo(object? obj)
         {
-            if (!(obj is UnifiedId))
+            return obj switch
             {
-                return 1;
-            }
-
-            var other = (UnifiedId)obj;
-
-            return this.CompareTo(other);
+                UnifiedId other => CompareTo(other),
+                ulong other => CompareTo(other),
+                long other => CompareTo(other),
+                string other => CompareTo(other),
+                _ => 1,
+            };
         }
 
         /// <inheritdoc/>
@@ -567,16 +545,12 @@ namespace Unified
         /// <inheritdoc/>
         public int CompareTo(string? other)
         {
-            // The explicit null check narrows nullability on netstandard2.0, whose reference
-            // assemblies lack the [NotNullWhen] annotation on string.IsNullOrWhiteSpace.
-            if (other is null || string.IsNullOrWhiteSpace(other))
+            if (!TryParse(other, out var parsed))
             {
                 return 1;
             }
 
-            var parsed = Parse(other);
-
-            return hash.CompareTo(parsed);
+            return hash.CompareTo(parsed.hash);
         }
 
         /// <inheritdoc/>
@@ -608,7 +582,11 @@ namespace Unified
         /// </summary>
         /// <param name="bytes">Array of bytes.</param>
         /// <returns>ulong hash.</returns>
+#if NET8_0_OR_GREATER
+        private static ulong NewHash(ReadOnlySpan<byte> bytes)
+#else
         private static ulong NewHash(byte[] bytes)
+#endif
         {
             var fnv = Offset; // FNV offset basis
 
@@ -622,6 +600,23 @@ namespace Unified
         }
 
         /// <summary>
+        /// Generate x64 FNV hash from a 64-bit value using its little-endian bytes.
+        /// </summary>
+        private static ulong NewHash(ulong number)
+        {
+            var fnv = Offset;
+
+            for (var i = 0; i < 8; i++)
+            {
+                fnv ^= (byte)number;
+                fnv *= Prime;
+                number >>= 8;
+            }
+
+            return fnv;
+        }
+
+        /// <summary>
         /// Generate HEX32 from ulong hash.
         /// </summary>
         /// <param name="hash">Hash.</param>
@@ -629,9 +624,24 @@ namespace Unified
         /// <returns>HEX32.</returns>
         private static string NewHex(ulong hash, byte length = Length)
         {
+#if NET8_0_OR_GREATER
+            return string.Create(length, (hash, length), static (chars, state) =>
+            {
+                var (value, len) = state;
+                for (byte grade = 0; grade < len; grade++)
+                {
+                    // slice = hash >> slice(shift * grade)
+                    var slice = value >> (X32Shift * (Length - grade - 1));
+
+                    // index = slice & 31 = (32(1<<shift) - 1)
+                    var index = (byte)(slice & 31);
+                    chars[grade] = Symbols[index];
+                }
+            });
+#else
             if (hash == 0)
             {
-                return "0000000000000";
+                return new string('0', length);
             }
 
             var hex = new char[length];
@@ -646,26 +656,20 @@ namespace Unified
             }
 
             return new string(hex);
+#endif
         }
 
         /// <summary>
-        /// Decode HEX32 to Number.
+        /// Maps a HEX32 symbol to its 0..31 value. Only ASCII is accepted.
         /// </summary>
-        /// <param name="hex">String HEX32.</param>s
-        /// <returns>Unsigned x64 integer.</returns>
-        private static ulong Decode(string hex)
+        private static int SymbolIndex(char value)
         {
-            ulong decodedHash = 0;
-            for (byte grade = 0; grade < Length; grade++)
+            if (value > 0x7F)
             {
-                var index = (ulong)Array.LastIndexOf(Symbols, hex[grade]);
-
-                // slice grade and convert to number
-                var slice = index << (X32Shift * (Length - grade - 1));
-                decodedHash += slice;
+                return -1;
             }
 
-            return decodedHash;
+            return Array.LastIndexOf(Symbols, char.ToUpperInvariant(value));
         }
 
 #if NET8_0_OR_GREATER
@@ -680,7 +684,7 @@ namespace Unified
         /// <remarks>The <paramref name="provider"/> is ignored: UnifiedId has a single canonical HEX32 representation.</remarks>
         public static bool TryParse(string? s, IFormatProvider? provider, out UnifiedId result)
         {
-            return TryParse(s ?? string.Empty, out result);
+            return TryParse(s, out result);
         }
 
         /// <inheritdoc/>
@@ -692,8 +696,8 @@ namespace Unified
                 return result;
             }
 
-            // Whitespace/empty parses to Empty; anything else throws the descriptive FormatException
-            // from the string overload. Only the (rare) non-happy path allocates.
+            // Invalid input throws the descriptive FormatException from the string overload.
+            // Only the (rare) non-happy path allocates.
             return Parse(s.ToString());
         }
 
@@ -711,8 +715,7 @@ namespace Unified
             ulong decoded = 0;
             for (byte grade = 0; grade < Length; grade++)
             {
-                var symbol = char.ToUpperInvariant(s[grade]);
-                var index = Array.LastIndexOf(Symbols, symbol);
+                var index = SymbolIndex(s[grade]);
 
                 // Every symbol must be in the alphabet; the first symbol is limited to the low 16 (0-F).
                 if (index == -1 || (grade == 0 && index >= 16))
@@ -721,12 +724,6 @@ namespace Unified
                 }
 
                 decoded += (ulong)index << (X32Shift * (Length - grade - 1));
-            }
-
-            // The all-zero value is the Empty representation and is not a parseable id.
-            if (decoded == 0)
-            {
-                return false;
             }
 
             result = new UnifiedId(decoded);

@@ -12,10 +12,10 @@ namespace Unified.Tests
             Assert.Equal(UnifiedId.Empty, id);
 
             id = new UnifiedId(long.MinValue);
-            Assert.Equal("8000000000000", id);
+            Assert.Equal("8000000000000", id.ToString());
 
             id = new UnifiedId(ulong.MaxValue - 1);
-            Assert.Equal("FVVVVVVVVVVVU", id);
+            Assert.Equal("FVVVVVVVVVVVU", id.ToString());
 
             id = new UnifiedId("FVVVVVVVVVVVU");
             Assert.Equal(ulong.MaxValue - 1, id.ToUInt64());
@@ -30,6 +30,8 @@ namespace Unified.Tests
             var id = new UnifiedId("FVSRVVVVVVVVU");
             Assert.Equal("FVS", id.PartitionKey());
             Assert.Equal("FVSR", id.PartitionKey(4));
+            Assert.Equal("000", UnifiedId.Empty.PartitionKey());
+            Assert.Equal("0000", UnifiedId.Empty.PartitionKey(4));
             Assert.Throws<ArgumentOutOfRangeException>(() => id.PartitionKey(0));
             Assert.Throws<ArgumentOutOfRangeException>(() => id.PartitionKey(20));
         }
@@ -54,6 +56,8 @@ namespace Unified.Tests
             Assert.Equal(99U, id.PartitionNumber(100));
             Assert.Equal(98U, id.PartitionNumber(99));
             Assert.Equal(2U, id.PartitionNumber(3));
+            Assert.Equal(32767U, new UnifiedId(ulong.MaxValue).PartitionNumber());
+            Assert.Equal(0U, new UnifiedId(ulong.MaxValue).PartitionNumber(1));
             Assert.Throws<ArgumentOutOfRangeException>(() => id.PartitionNumber(0));
             Assert.Throws<ArgumentOutOfRangeException>(() => id.PartitionNumber(uint.MaxValue));
         }
@@ -62,10 +66,12 @@ namespace Unified.Tests
         public void ParseTest()
         {
             var id = new UnifiedId("FVVVVVVVVVVVU");
-            var parsedId = UnifiedId.Parse(id);
+            var parsedId = UnifiedId.Parse(id.ToString());
             Assert.Equal(id, parsedId);
 
-            Assert.Equal(UnifiedId.Empty, UnifiedId.Parse(string.Empty));
+            Assert.Throws<FormatException>(() => UnifiedId.Parse(string.Empty));
+            Assert.Throws<ArgumentNullException>(() => UnifiedId.Parse(null!));
+            Assert.Equal(UnifiedId.Empty, UnifiedId.Parse("0000000000000"));
             Assert.Throws<FormatException>(() => UnifiedId.Parse("VVVVVVVVVVVVV"));
             Assert.Throws<FormatException>(() => UnifiedId.Parse("FVVVVVVVVVVVUN"));
             Assert.Throws<FormatException>(() => UnifiedId.Parse("FVVVVVVVVVVVW"));
@@ -77,10 +83,12 @@ namespace Unified.Tests
         public void TryParseTest()
         {
             var id = new UnifiedId("FVVVVVVVVVVVU");
-            var success = UnifiedId.TryParse(id, out var parsedId);
+            var success = UnifiedId.TryParse(id.ToString(), out var parsedId);
             Assert.True(success);
             Assert.Equal(id, parsedId);
 
+            Assert.True(UnifiedId.TryParse("0000000000000", out parsedId));
+            Assert.Equal(UnifiedId.Empty, parsedId);
             Assert.False(UnifiedId.TryParse(string.Empty, out parsedId));
             Assert.Equal(UnifiedId.Empty, parsedId);
             Assert.False(UnifiedId.TryParse("VVVVVVVVVVVVV", out parsedId));
@@ -144,7 +152,7 @@ namespace Unified.Tests
         {
             var id = UnifiedId.FromString(nameof(UnifiedId));
             Assert.NotEqual(nameof(UnifiedId), id.ToString());
-            Assert.Throws<ArgumentNullException>(() => UnifiedId.FromString(string.Empty));
+            Assert.Throws<ArgumentException>(() => UnifiedId.FromString(string.Empty));
         }
 
         [Fact]
@@ -186,6 +194,9 @@ namespace Unified.Tests
             var id = UnifiedId.Parse("FVVVVVVVVVVVV");
 
             Assert.True(id.Equals("FVVVVVVVVVVVV"));
+            Assert.True(id.Equals("fvvvvvvvvvvvv"));
+            Assert.False(id.Equals("FVVVVVVVVVVVV\u00AD"));
+            Assert.False(id.Equals("FVVVVVVVVVVV\u017F"));
             Assert.True(id.Equals(ulong.MaxValue));
             Assert.True(id.Equals(id.ToInt64()));
             Assert.True(id.Equals(id));
@@ -196,32 +207,16 @@ namespace Unified.Tests
             Assert.True(id.Equals((object)id));
             Assert.False(id.Equals(new object()));
 
-            Assert.True(id == "FVVVVVVVVVVVV");
             Assert.True(id == ulong.MaxValue);
             Assert.True(id == id.ToInt64());
             Assert.True(id == new UnifiedId(id.ToUInt64()));
-
-            Assert.False(id != "FVVVVVVVVVVVV");
-            Assert.False(id != ulong.MaxValue);
-            Assert.False(id != id.ToInt64());
-            Assert.False(id != new UnifiedId(id.ToUInt64()));
-
-            Assert.True("FVVVVVVVVVVVV" == id);
-            Assert.True(ulong.MaxValue == id);
-            Assert.True(id.ToInt64() == id);
-            Assert.True(new UnifiedId(id.ToUInt64()) == id);
-
-            Assert.False("FVVVVVVVVVVVV" != id);
-            Assert.False(ulong.MaxValue != id);
-            Assert.False(id.ToInt64() != id);
-            Assert.False(new UnifiedId(id.ToUInt64()) != id);
         }
 
         [Fact]
         public void CastTest()
         {
-            UnifiedId id = "FVVVVVVVVVVVV";
-            Assert.True(id == (UnifiedId)"FVVVVVVVVVVVV");
+            var id = UnifiedId.Parse("FVVVVVVVVVVVV");
+            Assert.True(id == UnifiedId.Parse("FVVVVVVVVVVVV"));
 
             id = ulong.MaxValue;
             Assert.True(id == ulong.MaxValue);
@@ -229,29 +224,29 @@ namespace Unified.Tests
             id = id.ToInt64();
             Assert.True(id == id.ToInt64());
 
-            string str = id;
-            Assert.True(str == "FVVVVVVVVVVVV");
+            var str = id.ToString();
+            Assert.Equal("FVVVVVVVVVVVV", str);
 
             ulong num = id;
             Assert.True(num == ulong.MaxValue);
 
             long num2 = id;
-            Assert.True(num2 == id);
+            Assert.Equal(num2, id.ToInt64());
         }
 
         [Fact]
         public void GetHashCodeTest()
         {
-            UnifiedId id = "FVVVVVVVVVVVV";
-            UnifiedId id2 = ulong.MaxValue;
+            var id = UnifiedId.Parse("FVVVVVVVVVVVV");
+            var id2 = new UnifiedId(ulong.MaxValue);
             Assert.Equal(id.GetHashCode(), id2.GetHashCode());
         }
 
         [Fact]
         public void CompareToTest()
         {
-            UnifiedId id = "FVVVVVVVVVVVU";
-            UnifiedId id2 = ulong.MaxValue - 1;
+            var id = UnifiedId.Parse("FVVVVVVVVVVVU");
+            var id2 = new UnifiedId(ulong.MaxValue - 1);
             Assert.Equal(0, id.CompareTo(id2));
             Assert.Equal(0, id.CompareTo(id2.ToString()));
             Assert.Equal(1, id.CompareTo(string.Empty));

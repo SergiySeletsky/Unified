@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.Text.Json;
-using Unified.Text.Json;
+using Unified.Json;
 using Xunit;
 
 namespace Unified.Tests
@@ -64,6 +64,27 @@ namespace Unified.Tests
             Assert.Contains("\"" + Sample + "\":\"value\"", json);
             Assert.NotNull(restored);
             Assert.Equal("value", restored![key]);
+        }
+
+        [Fact]
+        public void RejectsNullAndEmpty()
+        {
+            var options = CreateOptions();
+
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Entity>("{\"Id\":null,\"Name\":\"x\"}", options));
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Entity>("{\"Id\":\"\",\"Name\":\"x\"}", options));
+        }
+
+        [Fact]
+        public void AcceptsLowercaseAndWritesCanonical()
+        {
+            var options = CreateOptions();
+            var lower = Sample.ToLowerInvariant();
+
+            var entity = JsonSerializer.Deserialize<Entity>($"{{\"Id\":\"{lower}\",\"Name\":\"x\"}}", options);
+            Assert.NotNull(entity);
+            Assert.Equal(new UnifiedId(Sample), entity!.Id);
+            Assert.Contains(Sample, JsonSerializer.Serialize(entity, options));
         }
     }
 }

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>netstandard2.0;net8.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
     <Description>Unified is immutable high performance Id library.</Description>
     <!-- Legacy ISerializable/GetObjectData support is intentionally retained for back-compat.
          The formatter-based serialization pattern is obsolete on modern targets (SYSLIB0050). -->
@@ -9,7 +9,7 @@
     <PackageProjectUrl>https://github.com/SergiySeletsky/Unified</PackageProjectUrl>
     <RepositoryUrl>https://github.com/SergiySeletsky/Unified</RepositoryUrl>
     <PackageTags>unified, scalable, unique, id, generator, distributed, partitioning, sharding, snowflake</PackageTags>
-    <PackageReleaseNotes>Performance improvements</PackageReleaseNotes>
+    <PackageReleaseNotes>2.0.0: hardened parsing/equality and allocation-free hot paths.</PackageReleaseNotes>
     <SignAssembly>false</SignAssembly>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageIcon>icon.png</PackageIcon>
@@ -18,5 +18,10 @@
     <Version>$(UnifiedVersion)</Version>
   </PropertyGroup>
 
+  <!-- Keep the AOT/trim analyzers running for modern targets. Directory.Build.props
+       promotes their warnings (IL2026/IL3050/...) to errors. -->
+  <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
 
 </Project>

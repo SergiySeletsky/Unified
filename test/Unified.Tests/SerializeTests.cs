@@ -29,6 +29,7 @@ namespace Unified.Tests
             Assert.Equal(contract.Id, deserialized.Id);
         }
 
+#pragma warning disable CS0618 // Intentionally exercising the legacy Newtonsoft.Json converter.
         [Fact]
         public void NewtonsoftConvertorTest()
         {
@@ -46,6 +47,7 @@ namespace Unified.Tests
             var deserialized = JsonConvert.DeserializeObject<TestContract>(json, settings);
             Assert.Equal(contract.Id, deserialized?.Id);
         }
+#pragma warning restore CS0618
 
         [Fact]
         public void DataContractTest()
