@@ -17,10 +17,12 @@ What are the main advantages?
 | ------ | ------ | ------ |
 | Size | 8 byte (13 as string) | 16 byte (36 as string)
 | Partitioning | Build-in | No, external can be added
-| Collisions | 0.00000001% in 10B IDs | 50% in 2.7e18 IDs
-| Cast | implicit(string, ulong, long) | explicit(byte[], Parse/ToString)
+| Collisions | ~2.7% chance at 1B IDs (50% at ~5.06B) | 50% at 2.7e18 IDs
+| Cast | explicit ToString(); implicit(ulong, long) | explicit(byte[], Parse/ToString)
 | Generate | Build-in(byte[], string, GUID) | No, only random NewGuid
-| Null/Empty-handling | Friendly as Empty | Exception
+| Null/Empty-handling | Empty is a value; Parse rejects null/blank | Exception
+
+UnifiedId is a 64-bit FNV-1a value. At 1 billion IDs the chance of at least one collision is ~2.7%; at 10 billion it is ~93% (50% at ~5.06 billion). FNV-1a is not a cryptographic hash — do not use it for passwords, secrets or unguessable tokens. Use a 128-bit identifier when you need a larger collision budget or adversarial resistance.
 
 ## Getting started
 
@@ -40,12 +42,14 @@ class Program
 
 You have created your first Unified Id!
 
-Want to use it as a string? `string id = UnifiedId.NewId();` or long? `long id = UnifiedId.NewId();`
+Want to use it as a string? `var id = UnifiedId.NewId().ToString();` or long? `long id = UnifiedId.NewId();`
 
 UnifiedId could be used as DDD ValueObject in your entities.
 
 ```c#
+using System.Text.Json;
 using Unified;
+using Unified.Json;
 
 class User
 {
@@ -58,28 +62,24 @@ class Program
     {
         var user = new User
         {
-            UserId = UnifiedId.NewId();
+            UserId = UnifiedId.NewId()
         };
 
-        var settings = new JsonSerializerSettings // Could be added to global settings.
-        { 
-            Converters = new List<JsonConverter> 
-            { 
-                new UnifiedIdConverter() 
-            }
-        };
-        var json = JsonConvert.SerializeObject(user, settings); // { "UserId": "AFHUTVDSGUGVQ" }
+        var options = new JsonSerializerOptions();
+        options.Converters.Add(new UnifiedIdJsonConverter());
+
+        var json = JsonSerializer.Serialize(user, options); // { "UserId": "AFHUTVDSGUGVQ" }
     }
 }
 ```
 
-### System.Text.Json
+### JSON
 
-Prefer `System.Text.Json`? Install the [`Unified.Text.Json`](https://www.nuget.org/packages/Unified.Text.Json) package and register the converter:
+The `Unified.Json` package contains the System.Text.Json converter (`UnifiedIdJsonConverter`, recommended) and the legacy Newtonsoft.Json converter (`UnifiedIdConverter`, obsolete). The old `Unified.Text.Json` package has been merged into `Unified.Json`.
 
 ```c#
 using System.Text.Json;
-using Unified.Text.Json;
+using Unified.Json;
 
 var options = new JsonSerializerOptions();
 options.Converters.Add(new UnifiedIdJsonConverter());
@@ -87,11 +87,40 @@ options.Converters.Add(new UnifiedIdJsonConverter());
 var json = JsonSerializer.Serialize(user, options); // { "UserId": "AFHUTVDSGUGVQ" }
 ```
 
-The converter also supports `UnifiedId` as a dictionary key.
+The converter also supports `UnifiedId` as a dictionary key. It writes the canonical 13-character HEX32 string and rejects JSON `null` and blank values.
+
+For legacy Newtonsoft.Json code, `UnifiedIdConverter` still exists but is marked `[Obsolete]` and is not compatible with Native AOT. Migrate to `UnifiedIdJsonConverter`.
+
+```c#
+#pragma warning disable CS0618
+var settings = new JsonSerializerSettings
+{
+    Converters = { new UnifiedIdConverter() }
+};
+#pragma warning restore CS0618
+```
 
 ### Modern .NET
 
-On `net8.0`+ targets `UnifiedId` implements `IParsable<UnifiedId>`, `ISpanParsable<UnifiedId>`, `IFormattable` and `ISpanFormattable`, so it participates in generic parsing, ASP.NET Core model binding and allocation-free (`Span`-based) formatting — and can serve as the backing value for strongly-typed id libraries. The package multi-targets `netstandard2.0;net8.0;net10.0`.
+On modern targets (`net10.0`) `UnifiedId` implements `IParsable<UnifiedId>`, `ISpanParsable<UnifiedId>`, `IFormattable` and `ISpanFormattable`, so it participates in generic parsing, ASP.NET Core model binding and allocation-free (`Span`-based) formatting — and can serve as the backing value for strongly-typed id libraries. The package multi-targets `netstandard2.0;net10.0`.
+
+### Native AOT
+
+The `Unified` package is built with `IsAotCompatible=true` on modern targets and `Directory.Build.props` promotes trim/AOT analyzer warnings to errors, so `UnifiedId` stays reflection-free and works with `PublishAot`.
+
+When using System.Text.Json in Native AOT, register `UnifiedIdJsonConverter` and supply source-generated metadata (`JsonSerializerContext`) for your containing types; reflection-based serialization is disabled by default in AOT. The converter itself is allocation-free on `net10.0`.
+
+The Newtonsoft.Json converter is obsolete and not AOT-compatible; use the System.Text.Json converter instead.
+
+### Benchmarks
+
+The `benchmarks/Unified.Benchmarks` project uses BenchmarkDotNet with `MemoryDiagnoser`:
+
+```bash
+dotnet run -c Release --project benchmarks/Unified.Benchmarks -- --filter "*" -j short
+```
+
+The core hot paths (`Parse`, `TryParse`, `TryFormat`, `Equals`, the factories, `PartitionNumber`, and the System.Text.Json converter) allocate **0 B**. APIs that return a new string (`ToString`, `PartitionKey`, `PartitionNumberAsString`) allocate only the resulting string. `test/Unified.Tests/AllocationTests.cs` enforces the 0-allocation paths in the test suite.
 
 ## How it works
 
@@ -111,7 +140,7 @@ class Program
 }
 ```
 
-Unified Id generates 64bit FNV-1a Id's based on GUID and converts it to HEX32 to use as string.
+Unified Id generates 64bit FNV-1a Id's based on GUID and converts it to HEX32 to use as string. FNV-1a is fast and non-cryptographic; do not use it for passwords, secrets or unguessable tokens.
 
 ![Algorithm](https://raw.githubusercontent.com/SergiySeletsky/Unified/master/docs/algorithm.png)
 
@@ -128,7 +157,7 @@ This value could be used as string converted in HEX32 consisting of two parts.
 
 [KEY][UNIFIED_ID] KEY - Partition/Shard Key and UNIFIED_ID as Row Unified Key together used as the global identity.
 
-You can also generate this Id as a one-way hash using the following sources:
+You can also generate this Id as a 64-bit FNV-1a fingerprint (not cryptographic) using the following sources:
 
 * `UnifiedId FromGuid(Guid id)`
 * `UnifiedId FromBytes(byte[] bytes)`
@@ -179,7 +208,7 @@ Result:
 DB Count             : 16384
 Each item contain    : 610 elements +/-5%
 ```
-We recommend using Unified Id for data sets size up to 10 billion Ids. More will increase the chance of collision.
+64-bit FNV-1a has a birthday bound: ~2.7% chance of at least one collision at 1 billion IDs and ~93% at 10 billion. Treat 64-bit IDs as unsuitable when you need guaranteed uniqueness at that scale; handle collisions or use a 128-bit identifier.
 
 
 

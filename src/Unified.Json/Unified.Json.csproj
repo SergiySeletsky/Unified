@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>netstandard2.0</TargetFramework>
-    <Description>Unified.Json is JsonConverter for UnifiedId to use it as ValueObject.</Description>
+    <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
+    <Description>Unified.Json provides System.Text.Json (recommended) and Newtonsoft.Json (obsolete) converters for UnifiedId.</Description>
     <PackageProjectUrl>https://github.com/SergiySeletsky/Unified</PackageProjectUrl>
     <RepositoryUrl>https://github.com/SergiySeletsky/Unified</RepositoryUrl>
-    <PackageTags>unified, scalable, unique, id, generator, distributed, partitioning, sharding</PackageTags>
-    <PackageReleaseNotes>Performance improvements</PackageReleaseNotes>
+    <PackageTags>unified, scalable, unique, id, generator, distributed, partitioning, sharding, json, system.text.json, newtonsoft</PackageTags>
+    <PackageReleaseNotes>2.0.0: System.Text.Json converter moved from Unified.Text.Json into Unified.Json; Newtonsoft.Json converter is obsolete.</PackageReleaseNotes>
     <SignAssembly>false</SignAssembly>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageIcon>icon.png</PackageIcon>
@@ -19,9 +19,18 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+    <PackageReference Include="System.Text.Json" Version="10.0.0" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Unified\Unified.csproj" />
   </ItemGroup>
 
+  <!-- The System.Text.Json converter is AOT-safe; the obsolete Newtonsoft.Json
+       converter is not, so the package as a whole is not marked AOT-compatible. -->
+  <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
 
 </Project>
