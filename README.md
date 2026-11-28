@@ -75,7 +75,7 @@ class Program
 
 ### JSON
 
-The `Unified.Json` package contains the System.Text.Json converter (`UnifiedIdJsonConverter`, recommended) and the legacy Newtonsoft.Json converter (`UnifiedIdConverter`, obsolete). The old `Unified.Text.Json` package has been merged into `Unified.Json`.
+The `Unified.Json` package contains the System.Text.Json converter (`UnifiedIdJsonConverter`). The old `Unified.Text.Json` package has been merged into `Unified.Json`.
 
 ```c#
 using System.Text.Json;
@@ -89,16 +89,7 @@ var json = JsonSerializer.Serialize(user, options); // { "UserId": "AFHUTVDSGUGV
 
 The converter also supports `UnifiedId` as a dictionary key. It writes the canonical 13-character HEX32 string and rejects JSON `null` and blank values.
 
-For legacy Newtonsoft.Json code, `UnifiedIdConverter` still exists but is marked `[Obsolete]` and is not compatible with Native AOT. Migrate to `UnifiedIdJsonConverter`.
-
-```c#
-#pragma warning disable CS0618
-var settings = new JsonSerializerSettings
-{
-    Converters = { new UnifiedIdConverter() }
-};
-#pragma warning restore CS0618
-```
+`Unified.Json` 3.0.0 is System.Text.Json-only. The obsolete Newtonsoft.Json `UnifiedIdConverter` was removed; users who still need it can pin `Unified.Json` 2.0.1 or migrate to `UnifiedIdJsonConverter`.
 
 ### Modern .NET
 
@@ -106,11 +97,9 @@ On modern targets (`net10.0`) `UnifiedId` implements `IParsable<UnifiedId>`, `IS
 
 ### Native AOT
 
-The `Unified` package is built with `IsAotCompatible=true` on modern targets and `Directory.Build.props` promotes trim/AOT analyzer warnings to errors, so `UnifiedId` stays reflection-free and works with `PublishAot`.
+The `Unified` and `Unified.Json` packages are built with `IsAotCompatible=true` on modern targets and `Directory.Build.props` promotes trim/AOT analyzer warnings to errors, so `UnifiedId` and the System.Text.Json converter stay reflection-free and work with `PublishAot`.
 
-When using System.Text.Json in Native AOT, register `UnifiedIdJsonConverter` and supply source-generated metadata (`JsonSerializerContext`) for your containing types; reflection-based serialization is disabled by default in AOT. The converter itself is allocation-free on `net10.0`.
-
-The Newtonsoft.Json converter is obsolete and not AOT-compatible; use the System.Text.Json converter instead.
+When using System.Text.Json in Native AOT, register `UnifiedIdJsonConverter` and supply source-generated metadata (`JsonSerializerContext`) for your containing types; reflection-based serialization is disabled by default in AOT. The converter itself is allocation-free on `net10.0`. `Unified.Json` 3.0.0 no longer depends on Newtonsoft.Json.
 
 ### Benchmarks
 
