@@ -5,19 +5,24 @@ on:
     branches: [ master ]
   workflow_dispatch:
 
+concurrency:
+  group: nuget-publish
+  cancel-in-progress: false
+
 jobs:
   publish:
     name: Publish
     runs-on: windows-latest
+    timeout-minutes: 20
     environment: production
     permissions:
       id-token: write   # Required for NuGet trusted publishing (OIDC)
       contents: read
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
     - name: Setup .NET
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
       with:
         dotnet-version: '10.0.x'
         dotnet-quality: 'preview'
@@ -27,9 +32,38 @@ jobs:
       run: dotnet build --configuration Release --no-restore
     - name: Pack
       run: dotnet pack -p:IncludeSymbols=true -p:SymbolPackageFormat=snupkg --configuration Release --no-restore
+    - name: Check Sonar quality gate
+      shell: pwsh
+      env:
+        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if ([string]::IsNullOrWhiteSpace($env:SONAR_TOKEN)) { throw 'SONAR_TOKEN is required for publishing.' }
+
+        $headers = @{ Authorization = "Bearer $env:SONAR_TOKEN" }
+        $sha = $env:GITHUB_SHA
+        $branch = $env:GITHUB_REF_NAME
+        if ($sha -notmatch '^[0-9a-f]{40}$') { throw "Invalid commit SHA." }
+        if ($branch -notmatch '^[A-Za-z0-9._/@-]+$') { throw "Invalid branch name." }
+        $deadline = (Get-Date).AddMinutes(5)
+        $analysis = $null
+
+        while ((Get-Date) -lt $deadline) {
+          $response = Invoke-RestMethod -Uri "https://sonarcloud.io/api/project_analyses/search?project=unified&branch=$branch&ps=10" -Headers $headers
+          $analysis = $response.analyses | Where-Object { $_.revision -eq $sha } | Select-Object -First 1
+          if ($analysis) { break }
+          Start-Sleep -Seconds 15
+        }
+
+        if (-not $analysis) { throw "No Sonar analysis found for $sha on $branch." }
+
+        $gate = (Invoke-RestMethod -Uri "https://sonarcloud.io/api/qualitygates/project_status?projectKey=unified&branch=$branch" -Headers $headers).projectStatus.status
+        if ($gate -ne 'OK') { throw "Sonar quality gate is $gate." }
+
+        Write-Host "Sonar quality gate passed for $sha."
     - name: NuGet login (OIDC)
       id: login
-      uses: NuGet/login@v1
+      uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
       with:
         user: ${{ secrets.NUGET_USER }}
     - name: Push

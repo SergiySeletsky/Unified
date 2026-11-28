@@ -6,7 +6,7 @@ namespace Unified.Json
     /// <summary>
     /// Legacy Newtonsoft.Json converter. Use <see cref="UnifiedIdJsonConverter"/> with System.Text.Json.
     /// </summary>
-    [Obsolete("Use UnifiedIdJsonConverter (System.Text.Json) instead. This converter is not compatible with Native AOT.")]
+    [Obsolete("Use UnifiedIdJsonConverter (System.Text.Json) instead. This converter is not compatible with Native AOT.")] // NOSONAR: intentionally retained for Newtonsoft.Json migration.
     public class UnifiedIdConverter : JsonConverter<UnifiedId>
     {
         /// <inheritdoc/>
