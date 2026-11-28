@@ -9,6 +9,7 @@ jobs:
   publish:
     name: Publish
     runs-on: windows-latest
+    environment: production
     permissions:
       id-token: write   # Required for NuGet trusted publishing (OIDC)
       contents: read
