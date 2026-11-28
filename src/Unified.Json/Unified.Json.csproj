@@ -6,7 +6,7 @@
     <PackageProjectUrl>https://github.com/SergiySeletsky/Unified</PackageProjectUrl>
     <RepositoryUrl>https://github.com/SergiySeletsky/Unified</RepositoryUrl>
     <PackageTags>unified, scalable, unique, id, generator, distributed, partitioning, sharding, json, system.text.json, newtonsoft</PackageTags>
-    <PackageReleaseNotes>2.0.0: System.Text.Json converter moved from Unified.Text.Json into Unified.Json; Newtonsoft.Json converter is obsolete.</PackageReleaseNotes>
+    <PackageReleaseNotes>2.0.1: Sonar quality fixes; no wire-format changes.</PackageReleaseNotes>
     <SignAssembly>false</SignAssembly>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageIcon>icon.png</PackageIcon>

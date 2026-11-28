@@ -20,7 +20,7 @@ namespace Unified
     IComparable<ulong>, IEquatable<ulong>,
     IComparable<long>, IEquatable<long>
 #if NET8_0_OR_GREATER
-    , IParsable<UnifiedId>, ISpanParsable<UnifiedId>, IFormattable, ISpanFormattable
+    , ISpanParsable<UnifiedId>, ISpanFormattable
 #endif
     {
         /// <summary>
@@ -244,7 +244,8 @@ namespace Unified
                 return 0;
             }
 
-            return hash / ((ulong.MaxValue / count) + 1);
+            var bucket = hash / (ulong.MaxValue / count);
+            return bucket < count ? bucket : count - 1;
         }
 
         /// <summary>
@@ -431,6 +432,15 @@ namespace Unified
         {
             return NewHex(hash);
         }
+
+#if NET8_0_OR_GREATER
+        /// <inheritdoc/>
+        /// <remarks>The <paramref name="format"/> and <paramref name="formatProvider"/> are ignored: UnifiedId has a single canonical HEX32 representation.</remarks>
+        public string ToString(string? format, IFormatProvider? formatProvider)
+        {
+            return NewHex(hash);
+        }
+#endif
 
         /// <summary>
         /// Returns UInt64.
@@ -728,13 +738,6 @@ namespace Unified
 
             result = new UnifiedId(decoded);
             return true;
-        }
-
-        /// <inheritdoc/>
-        /// <remarks>The <paramref name="format"/> and <paramref name="formatProvider"/> are ignored: UnifiedId has a single canonical HEX32 representation.</remarks>
-        public string ToString(string? format, IFormatProvider? formatProvider)
-        {
-            return NewHex(hash);
         }
 
         /// <inheritdoc/>
