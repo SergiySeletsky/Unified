@@ -120,6 +120,21 @@ namespace Unified
         public static implicit operator UnifiedId(long hash) => new UnifiedId(hash);
 
         /// <summary>
+        /// Implicit convert to string.
+        /// </summary>
+        /// <param name="id">UnifiedId.</param>
+        /// <remarks>Prefer the explicit <see cref="ToString()"/> call in new code.</remarks>
+        public static implicit operator string(UnifiedId id) => id.ToString();
+
+        /// <summary>
+        /// Implicit convert from string.
+        /// </summary>
+        /// <param name="hex">UnifiedId HEX32.</param>
+        /// <remarks>Null, empty and whitespace input converts to <see cref="Empty"/> for backwards compatibility.
+        /// Prefer the explicit <see cref="Parse(string)"/> call when invalid input must throw.</remarks>
+        public static implicit operator UnifiedId(string? hex) => hex is null || string.IsNullOrWhiteSpace(hex) ? Empty : Parse(hex);
+
+        /// <summary>
         /// Equality operator.
         /// </summary>
         /// <param name="a">Left UnifiedId.</param>
@@ -139,6 +154,50 @@ namespace Unified
         public static bool operator !=(UnifiedId a, UnifiedId b)
         {
             return a.hash != b.hash;
+        }
+
+        /// <summary>
+        /// Equality operator with a HEX32 string.
+        /// </summary>
+        /// <param name="a">Left UnifiedId.</param>
+        /// <param name="b">Right HEX32 string.</param>
+        /// <returns>Result of equality boolean.</returns>
+        public static bool operator ==(UnifiedId a, string? b)
+        {
+            return a.Equals(b);
+        }
+
+        /// <summary>
+        /// Not equality operator with a HEX32 string.
+        /// </summary>
+        /// <param name="a">Left UnifiedId.</param>
+        /// <param name="b">Right HEX32 string.</param>
+        /// <returns>Result of equality boolean.</returns>
+        public static bool operator !=(UnifiedId a, string? b)
+        {
+            return !a.Equals(b);
+        }
+
+        /// <summary>
+        /// Equality operator with a HEX32 string.
+        /// </summary>
+        /// <param name="a">Left HEX32 string.</param>
+        /// <param name="b">Right UnifiedId.</param>
+        /// <returns>Result of equality boolean.</returns>
+        public static bool operator ==(string? a, UnifiedId b)
+        {
+            return b.Equals(a);
+        }
+
+        /// <summary>
+        /// Not equality operator with a HEX32 string.
+        /// </summary>
+        /// <param name="a">Left HEX32 string.</param>
+        /// <param name="b">Right UnifiedId.</param>
+        /// <returns>Result of equality boolean.</returns>
+        public static bool operator !=(string? a, UnifiedId b)
+        {
+            return !b.Equals(a);
         }
 
         /// <summary>

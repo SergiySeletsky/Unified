@@ -10,7 +10,7 @@
 	</PropertyGroup>
 	<PropertyGroup Label="Common properties">
 		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-		<UnifiedVersion>2.0.1</UnifiedVersion>
+		<UnifiedVersion>2.0.2</UnifiedVersion>
 		<UnifiedJsonVersion>3.0.0</UnifiedJsonVersion>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
 		<PackageLicenseFile>LICENSE</PackageLicenseFile>

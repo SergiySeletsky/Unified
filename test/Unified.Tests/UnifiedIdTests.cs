@@ -210,6 +210,12 @@ namespace Unified.Tests
             Assert.True(id == ulong.MaxValue);
             Assert.True(id == id.ToInt64());
             Assert.True(id == new UnifiedId(id.ToUInt64()));
+            Assert.True(id == "FVVVVVVVVVVVV");
+            Assert.True("FVVVVVVVVVVVV" == id);
+            Assert.True(id == "fvvvvvvvvvvvv");
+            Assert.False(id == "0000000000000");
+            Assert.True(id != "0000000000000");
+            Assert.True("0000000000000" != id);
         }
 
         [Fact]
@@ -226,6 +232,24 @@ namespace Unified.Tests
 
             var str = id.ToString();
             Assert.Equal("FVVVVVVVVVVVV", str);
+
+            string implicitString = id;
+            Assert.Equal("FVVVVVVVVVVVV", implicitString);
+
+            UnifiedId implicitId = implicitString;
+            Assert.Equal(id, implicitId);
+
+            UnifiedId fromNull = (string?)null;
+            Assert.Equal(UnifiedId.Empty, fromNull);
+
+            UnifiedId fromBlank = "   ";
+            Assert.Equal(UnifiedId.Empty, fromBlank);
+
+            Assert.Throws<FormatException>(() =>
+            {
+                UnifiedId invalid = "VVVVVVVVVVVVV";
+                _ = invalid;
+            });
 
             ulong num = id;
             Assert.True(num == ulong.MaxValue);

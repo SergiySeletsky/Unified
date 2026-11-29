@@ -18,7 +18,7 @@ What are the main advantages?
 | Size | 8 byte (13 as string) | 16 byte (36 as string)
 | Partitioning | Build-in | No, external can be added
 | Collisions | ~2.7% chance at 1B IDs (50% at ~5.06B) | 50% at 2.7e18 IDs
-| Cast | explicit ToString(); implicit(ulong, long) | explicit(byte[], Parse/ToString)
+| Cast | implicit(ulong, long, string); explicit Parse/ToString | explicit(byte[], Parse/ToString)
 | Generate | Build-in(byte[], string, GUID) | No, only random NewGuid
 | Null/Empty-handling | Empty is a value; Parse rejects null/blank | Exception
 
@@ -43,6 +43,8 @@ class Program
 You have created your first Unified Id!
 
 Want to use it as a string? `var id = UnifiedId.NewId().ToString();` or long? `long id = UnifiedId.NewId();`
+
+Implicit conversions between `UnifiedId` and `string` are retained for backwards compatibility, so `string id = UnifiedId.NewId();` and `UnifiedId parsed = id;` still compile. New code should prefer `ToString()` and `Parse`/`TryParse` explicitly: the implicit string conversion maps null/blank to `Empty`, while `Parse` rejects them.
 
 UnifiedId could be used as DDD ValueObject in your entities.
 
