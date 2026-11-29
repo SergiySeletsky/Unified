@@ -9,7 +9,7 @@
     <PackageProjectUrl>https://github.com/SergiySeletsky/Unified</PackageProjectUrl>
     <RepositoryUrl>https://github.com/SergiySeletsky/Unified</RepositoryUrl>
     <PackageTags>unified, scalable, unique, id, generator, distributed, partitioning, sharding, snowflake</PackageTags>
-    <PackageReleaseNotes>2.0.1: fix partition bucket edge case and Sonar quality issues.</PackageReleaseNotes>
+    <PackageReleaseNotes>2.0.2: restore implicit string conversions and string equality operators for source compatibility.</PackageReleaseNotes>
     <SignAssembly>false</SignAssembly>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageIcon>icon.png</PackageIcon>
